@@ -1,0 +1,9 @@
+# Imagem de disco da distribuicao (~10 GB, acima do limite de 100 MB do GitHub)
+*.img
+*.iso
+*.qcow2
+# Arquivos de build e temporarios
+*.cpio.gz
+*.log
+*.swp
+.DS_Store

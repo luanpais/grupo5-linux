@@ -1,0 +1,142 @@
+#!/bin/bash
+# fetch - mostra informacoes do sistema ao lado de um logo ASCII
+# Grupo 5 - SO 2026-2
+
+DIR_LOGOS="/usr/share/fetch/logos"
+CONF="/etc/fetch.conf"
+LOGO_PADRAO="foguete"
+LARGURA_BARRA=8
+
+ajuda() {
+    echo "fetch - informacoes do sistema com logo ASCII"
+    echo
+    echo "Uso: fetch [-l NOME] [-L] [-h]"
+    echo "  -l NOME   desenha o logo NOME (prevalece sobre o fetch.conf)"
+    echo "  -L        mostra os logos instalados, um por linha"
+    echo "  -h        mostra esta ajuda"
+}
+
+lista_logos() {
+    local f n
+    for f in "$DIR_LOGOS"/*.txt; do
+        [ -e "$f" ] || continue
+        n=${f##*/}
+        echo "${n%.txt}"
+    done
+}
+
+# ---------- argumentos ----------
+pedido=""
+while getopts ":l:Lh" op; do
+    case "$op" in
+        l) pedido=$OPTARG ;;
+        L) lista_logos; exit 0 ;;
+        h) ajuda; exit 0 ;;
+        :) echo "fetch: a opcao -$OPTARG exige um nome de logo" >&2; exit 2 ;;
+        *) echo "fetch: opcao desconhecida: -$OPTARG" >&2; ajuda >&2; exit 2 ;;
+    esac
+done
+
+# ---------- fetch.conf (apenas lido, nunca executado) ----------
+da_conf=""
+if [ -r "$CONF" ]; then
+    while IFS='=' read -r k v; do
+        [ "$k" = "LOGO" ] && da_conf=$v
+    done < "$CONF"
+fi
+
+# prioridade: opcao -l > fetch.conf > logo padrao
+logo_nome=${pedido:-${da_conf:-$LOGO_PADRAO}}
+
+# ---------- recusa nomes que fogem de DIR_LOGOS ----------
+case "$logo_nome" in
+    ""|*/*|*..*)
+        echo "fetch: nome de logo recusado: '$logo_nome'" >&2
+        exit 3
+        ;;
+esac
+
+arquivo_logo="$DIR_LOGOS/$logo_nome.txt"
+if [ ! -f "$arquivo_logo" ]; then
+    echo "fetch: o logo '$logo_nome' nao existe (use -L para listar)" >&2
+    exit 4
+fi
+
+# ---------- coleta (tudo lido na hora da execucao) ----------
+user=$(id -un)
+read -r host < /etc/hostname
+
+distro="?"
+while IFS='=' read -r k v; do
+    [ "$k" = "PRETTY_NAME" ] && distro=${v//\"/}
+done < /etc/os-release
+
+read -r nucleo < /proc/sys/kernel/osrelease
+read -r pid1 < /proc/1/comm
+
+# tempo ligado no formato HH:MM:SS
+read -r seg _ < /proc/uptime
+seg=${seg%.*}
+printf -v no_ar '%02d:%02d:%02d' $(( seg / 3600 )) $(( seg % 3600 / 60 )) $(( seg % 60 ))
+
+# cada processo vivo tem um diretorio numerico em /proc
+tarefas=0
+for d in /proc/[0-9]*; do
+    tarefas=$(( tarefas + 1 ))
+done
+
+# memoria: usada = MemTotal - MemAvailable (valores em kB)
+mt=0; md=0
+while read -r k v _; do
+    case "$k" in
+        MemTotal:)     mt=$v ;;
+        MemAvailable:) md=$v ;;
+    esac
+done < /proc/meminfo
+usada=$(( mt - md ))
+pct=$(( usada * 100 / mt ))
+cheios=$(( pct * LARGURA_BARRA / 100 ))
+barra=""
+for (( i = 0; i < LARGURA_BARRA; i++ )); do
+    if (( i < cheios )); then barra+="#"; else barra+="."; fi
+done
+memoria="$(( usada / 1024 )) de $(( mt / 1024 )) MiB [$barra] ${pct}%"
+
+# raiz do disco: 2a linha do df -h /
+saida=$(df -h /)
+linha=${saida#*$'\n'}
+read -r _ tam uso _ perc _ <<< "$linha"
+raiz="$uso de $tam ($perc)"
+
+# ---------- monta a coluna da direita ----------
+titulo="$user@$host"
+traco=""
+for (( i = 0; i < ${#titulo}; i++ )); do traco+="="; done
+
+info=(
+    "$titulo"
+    "$traco"
+    "Distro  | $distro"
+    "Nucleo  | $nucleo"
+    "PID 1   | $pid1"
+    "No ar   | $no_ar"
+    "Tarefas | $tarefas"
+    "Memoria | $memoria"
+    "Raiz /  | $raiz"
+)
+
+# ---------- coluna da esquerda: logo ----------
+mapfile -t desenho < "$arquivo_logo"
+larg=0
+for l in "${desenho[@]}"; do
+    (( ${#l} > larg )) && larg=${#l}
+done
+larg=$(( larg + 3 ))
+
+# ---------- imprime lado a lado ----------
+linhas=${#info[@]}
+(( ${#desenho[@]} > linhas )) && linhas=${#desenho[@]}
+for (( i = 0; i < linhas; i++ )); do
+    printf '%-*s%s\n' "$larg" "${desenho[i]}" "${info[i]}"
+done
+exit 0
