@@ -4,9 +4,6 @@ Trabalho prático da disciplina **CSI204/CSI437 - Sistemas Operacionais (2026-2)
 Construímos uma distribuição GNU/Linux mínima, chamada **Grupo5**, seguindo o framework didático
 [LecOS](https://github.com/FelpzzzEX/LecOS), e a executamos em uma máquina virtual QEMU.
 
-> Este repositório mostra o que o grupo fez: as capturas de tela de cada etapa e o utilitário
-> `fetch`, escrito por nós em Bash. A imagem de disco não está aqui (cerca de 10 GB).
-
 ## O que foi feito
 
 | # | Etapa | O que mostra | Print |
